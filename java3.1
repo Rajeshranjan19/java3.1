@@ -1,0 +1,192 @@
+import java.io.*;
+import java.sql.*;
+import java.util.*;
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
+import jakarta.servlet.annotation.*;
+
+@WebServlet("/StudentApp")
+public class StudentApp extends HttpServlet {
+
+    // Database credentials
+    private static final String JDBC_URL = "jdbc:mysql://localhost:3306/studentdb";
+    private static final String JDBC_USER = "root";
+    private static final String JDBC_PASS = "";
+
+    public void init() {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    // GET Request Handler
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+
+        String action = request.getParameter("action");
+        if (action == null) action = "LIST";
+
+        switch (action) {
+            case "NEW":
+                showForm(response, null);
+                break;
+            case "INSERT":
+                insertStudent(request, response);
+                break;
+            case "EDIT":
+                editStudentForm(request, response);
+                break;
+            case "UPDATE":
+                updateStudent(request, response);
+                break;
+            case "DELETE":
+                deleteStudent(request, response);
+                break;
+            default:
+                listStudents(response);
+                break;
+        }
+    }
+
+    // Show add/edit form
+    private void showForm(HttpServletResponse response, Student s) throws IOException {
+        PrintWriter out = response.getWriter();
+        response.setContentType("text/html");
+        out.println("<html><head><title>Add/Edit Student</title></head><body>");
+        out.println("<h2>" + (s == null ? "Add New Student" : "Edit Student") + "</h2>");
+        out.println("<form action='StudentApp' method='get'>");
+        if (s != null)
+            out.println("<input type='hidden' name='id' value='" + s.id + "'>");
+        out.println("Name: <input type='text' name='name' value='" + (s != null ? s.name : "") + "'><br>");
+        out.println("Email: <input type='text' name='email' value='" + (s != null ? s.email : "") + "'><br>");
+        out.println("Course: <input type='text' name='course' value='" + (s != null ? s.course : "") + "'><br>");
+        out.println("<input type='hidden' name='action' value='" + (s == null ? "INSERT" : "UPDATE") + "'>");
+        out.println("<input type='submit' value='Save'>");
+        out.println("</form>");
+        out.println("<br><a href='StudentApp'>Back to List</a>");
+        out.println("</body></html>");
+    }
+
+    // List all students
+    private void listStudents(HttpServletResponse response) throws IOException {
+        List<Student> list = new ArrayList<>();
+        try (Connection con = DriverManager.getConnection(JDBC_URL, JDBC_USER, JDBC_PASS);
+             PreparedStatement ps = con.prepareStatement("SELECT * FROM students");
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                list.add(new Student(
+                    rs.getInt("id"),
+                    rs.getString("name"),
+                    rs.getString("email"),
+                    rs.getString("course")
+                ));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        PrintWriter out = response.getWriter();
+        response.setContentType("text/html");
+        out.println("<html><head><title>Student List</title></head><body>");
+        out.println("<h2>Student Management System</h2>");
+        out.println("<a href='StudentApp?action=NEW'>Add New Student</a><br><br>");
+        out.println("<table border='1'><tr><th>ID</th><th>Name</th><th>Email</th><th>Course</th><th>Action</th></tr>");
+        for (Student s : list) {
+            out.println("<tr>");
+            out.println("<td>" + s.id + "</td>");
+            out.println("<td>" + s.name + "</td>");
+            out.println("<td>" + s.email + "</td>");
+            out.println("<td>" + s.course + "</td>");
+            out.println("<td>"
+                    + "<a href='StudentApp?action=EDIT&id=" + s.id + "'>Edit</a> | "
+                    + "<a href='StudentApp?action=DELETE&id=" + s.id + "'>Delete</a></td>");
+            out.println("</tr>");
+        }
+        out.println("</table>");
+        out.println("</body></html>");
+    }
+
+    // Insert new student
+    private void insertStudent(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String name = request.getParameter("name");
+        String email = request.getParameter("email");
+        String course = request.getParameter("course");
+
+        try (Connection con = DriverManager.getConnection(JDBC_URL, JDBC_USER, JDBC_PASS);
+             PreparedStatement ps = con.prepareStatement(
+                     "INSERT INTO students (name, email, course) VALUES (?, ?, ?)")) {
+            ps.setString(1, name);
+            ps.setString(2, email);
+            ps.setString(3, course);
+            ps.executeUpdate();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        response.sendRedirect("StudentApp");
+    }
+
+    // Edit existing student
+    private void editStudentForm(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = Integer.parseInt(request.getParameter("id"));
+        Student s = null;
+
+        try (Connection con = DriverManager.getConnection(JDBC_URL, JDBC_USER, JDBC_PASS);
+             PreparedStatement ps = con.prepareStatement("SELECT * FROM students WHERE id=?")) {
+            ps.setInt(1, id);
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) {
+                s = new Student(rs.getInt("id"), rs.getString("name"),
+                        rs.getString("email"), rs.getString("course"));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        showForm(response, s);
+    }
+
+    // Update student
+    private void updateStudent(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = Integer.parseInt(request.getParameter("id"));
+        String name = request.getParameter("name");
+        String email = request.getParameter("email");
+        String course = request.getParameter("course");
+
+        try (Connection con = DriverManager.getConnection(JDBC_URL, JDBC_USER, JDBC_PASS);
+             PreparedStatement ps = con.prepareStatement(
+                     "UPDATE students SET name=?, email=?, course=? WHERE id=?")) {
+            ps.setString(1, name);
+            ps.setString(2, email);
+            ps.setString(3, course);
+            ps.setInt(4, id);
+            ps.executeUpdate();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        response.sendRedirect("StudentApp");
+    }
+
+    // Delete student
+    private void deleteStudent(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int id = Integer.parseInt(request.getParameter("id"));
+        try (Connection con = DriverManager.getConnection(JDBC_URL, JDBC_USER, JDBC_PASS);
+             PreparedStatement ps = con.prepareStatement("DELETE FROM students WHERE id=?")) {
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        response.sendRedirect("StudentApp");
+    }
+
+    // Simple model class (inner class)
+    class Student {
+        int id;
+        String name, email, course;
+        Student(int id, String name, String email, String course) {
+            this.id = id; this.name = name; this.email = email; this.course = course;
+        }
+    }
+}
